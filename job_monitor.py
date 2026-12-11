@@ -77,7 +77,7 @@ KEYWORD_RES = [re.compile(p, re.I) for p in KEYWORDS]
 # counts when it reads like an order: a contract/freelance marker present
 # and no full-time corporate title.
 GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit",
-               "TG LaborX", "TG Web3hiring", "TG Codenjobs"}
+               "TG LaborX", "TG Web3hiring", "TG Codenjobs", "Superteam Earn"}
 CONTRACT_RES = [re.compile(p, re.I) for p in
                 (r"contract", r"freelance", r"part[- ]?time", r"\bgig\b",
                  r"one[- ]?time", r"bounty", r"\bfix(?:ed)?[- ]price\b", r"\$")]
@@ -99,7 +99,7 @@ SOURCE_ICONS = {
     "LaborX": "💼", "Gibwork": "⛓️", "HN Hiring": "🟠", "Remotive": "🏠",
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
     "TG LaborX": "📣", "TG Web3hiring": "📣", "TG Codenjobs": "📣",
-    "Python.org": "🐍",
+    "Python.org": "🐍", "Superteam Earn": "🎯",
 }
 
 TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
@@ -147,6 +147,43 @@ class Job:
 
 
 # ------------------------------------------------------------------- sources
+def fetch_superteam() -> list[Job]:
+    """Superteam Earn public bounty API: Solana ecosystem gigs paid in
+    USDC, free to enter, Global eligibility. Content-creating bounties
+    (X threads, articles, videos) are skipped — they need a social-media
+    presence the user does not have."""
+    resp = requests.get(
+        "https://earn.superteam.fun/api/listings/?filter=bounties&take=40",
+        headers=HEADERS, timeout=30)
+    resp.raise_for_status()
+    content_re = re.compile(
+        r"x thread|\bthread\b|article|video|animat|meme|writing|content"
+        r"|\binternships?\b",
+        re.I)
+    jobs = []
+    for it in resp.json():
+        if it.get("status") != "OPEN":
+            continue
+        title = it.get("title") or ""
+        slug = it.get("slug") or ""
+        if not slug or content_re.search(title):
+            continue
+        deadline = (it.get("deadline") or "")[:10]
+        subs = (it.get("_count") or {}).get("Submission", 0)
+        sponsor = (it.get("sponsor") or {}).get("name", "")
+        jobs.append(Job(
+            source="Superteam Earn",
+            key=f"superteam:{it.get('id')}",
+            title=title,
+            url=f"https://earn.superteam.fun/{slug}",
+            date=deadline,
+            budget=f"${it.get('rewardAmount', '?')} {it.get('token', '')}".strip(),
+            snippet=(f"Sponsor {sponsor}. {subs} submissions. "
+                     f"Deadline {deadline}."),
+        ))
+    return jobs
+
+
 def fetch_laborx() -> list[Job]:
     """Parse the server-rendered listing at laborx.com/jobs."""
     resp = requests.get(LABORX_URL, headers=HEADERS, timeout=30)
@@ -832,7 +869,7 @@ def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
             + fetch_jobicy() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram())
+            + fetch_gibwork() + fetch_telegram() + fetch_superteam())
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
