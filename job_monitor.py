@@ -75,6 +75,7 @@ SOURCE_ICONS = {
     "LaborX": "💼", "Gibwork": "⛓️", "HN Hiring": "🟠", "Remotive": "🏠",
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
     "TG LaborX": "📣", "TG Web3hiring": "📣", "TG Codenjobs": "📣",
+    "Python.org": "🐍",
 }
 
 TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
@@ -639,6 +640,38 @@ def poll_commands() -> None:
     OFFSET_PATH.write_text(str(offset))
 
 
+def fetch_pythonorg() -> list[Job]:
+    """python.org official jobs board — RSS feed."""
+    jobs: list[Job] = []
+    try:
+        resp = requests.get("https://www.python.org/jobs/feed/rss/",
+                            headers=HEADERS, timeout=30)
+        if resp.status_code != 200:
+            log.warning("python.org -> HTTP %s", resp.status_code)
+            return jobs
+        soup = BeautifulSoup(resp.text, "xml")
+        for item in soup.find_all("item")[:25]:
+            title = item.find("title").get_text(strip=True) \
+                if item.find("title") else ""
+            link = item.find("link")
+            desc = item.find("description")
+            jobs.append(Job(
+                source="Python.org",
+                key=f"pyorg:{link.get_text(strip=True) if link else title}",
+                title=title[:90],
+                url=link.get_text(strip=True) if link else "",
+                date="",
+                budget="",
+                snippet=(BeautifulSoup(desc.get_text(" ", strip=True),
+                                       "html.parser").get_text(" ", strip=True)
+                         if desc else "")[:300],
+            ))
+    except (requests.RequestException, ValueError) as exc:
+        log.warning("python.org failed: %s", exc)
+    log.info("python.org: %s jobs", len(jobs))
+    return jobs
+
+
 def fetch_telegram() -> list[Job]:
     """Public Telegram channel previews (t.me/s/<name>) — SSR HTML."""
     jobs: list[Job] = []
@@ -775,7 +808,7 @@ def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
             + fetch_jobicy() + fetch_himalayas() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram())
+            + fetch_gibwork() + fetch_telegram() + fetch_pythonorg())
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
