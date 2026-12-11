@@ -71,6 +71,30 @@ KEYWORDS = [
 ]
 KEYWORD_RES = [re.compile(p, re.I) for p in KEYWORDS]
 
+# Gig platforms (per-order work) stay keyword-only. Vacancy boards above
+# flooded the chat with full-time corporate roles (VP, sales manager...)
+# that merely mention python/database/automation, so a board listing only
+# counts when it reads like an order: a contract/freelance marker present
+# and no full-time corporate title.
+GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit",
+               "TG LaborX", "TG Web3hiring", "TG Codenjobs"}
+CONTRACT_RES = [re.compile(p, re.I) for p in
+                (r"contract", r"freelance", r"part[- ]?time", r"\bgig\b",
+                 r"one[- ]?time", r"bounty", r"\bfix(?:ed)?[- ]price\b", r"\$")]
+FULLTIME_RES = [re.compile(p, re.I) for p in
+                (r"full[- ]?time", r"\bsenior\b", r"\bprincipal\b", r"\blead\b",
+                 r"\bhead\b", r"\bchief\b", r"\bdirector\b", r"\bvp\b",
+                 r"\bmanager\b", r"\barchitect\b", r"\brecruiter\b",
+                 r"\bintern\b", r"\bvacancy\b", r"\bhiring manager\b")]
+
+
+def board_ok(j: "Job") -> bool:
+    """Vacancy-board listing passes only as a real order, not a vacancy."""
+    text = f"{j.title} {j.snippet}".lower()
+    if any(p.search(text) for p in FULLTIME_RES):
+        return False
+    return any(p.search(text) for p in CONTRACT_RES)
+
 SOURCE_ICONS = {
     "LaborX": "💼", "Gibwork": "⛓️", "HN Hiring": "🟠", "Remotive": "🏠",
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
@@ -78,7 +102,7 @@ SOURCE_ICONS = {
     "Python.org": "🐍",
 }
 
-TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs", "dev_jobs_remote"]
+TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
 
 log = logging.getLogger("monitor")
 
@@ -807,8 +831,8 @@ def save_state(keys: set[str]) -> None:
 def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
-            + fetch_jobicy() + fetch_himalayas() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram() + fetch_pythonorg())
+            + fetch_jobicy() + fetch_hn_hiring()
+            + fetch_gibwork() + fetch_telegram())
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
@@ -821,7 +845,9 @@ def check_once(notify_all: bool) -> int:
 
     notified = 0
     for job in fresh:
-        if notify_all or job.matches(KEYWORD_RES):
+        relevant = job.matches(KEYWORD_RES) and (
+            job.source in GIG_SOURCES or board_ok(job))
+        if notify_all or relevant:
             print(job.message())
             print("-" * 60)
             send_telegram(job.message())
