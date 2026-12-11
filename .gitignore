@@ -1,0 +1,10 @@
+.env
+wallet.txt
+gib_wallet.txt
+bot_offset.json
+applications.json
+__pycache__/
+_*.py
+thumb*.png
+avatar*.png
+*.b64

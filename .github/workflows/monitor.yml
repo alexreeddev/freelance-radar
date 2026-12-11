@@ -1,0 +1,38 @@
+name: monitor
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'   # every 30 minutes, 24/7, free
+  workflow_dispatch:          # manual run button
+
+permissions:
+  contents: write             # allow committing state back
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install deps
+        run: pip install -r requirements.txt
+
+      - name: Write .env from secrets
+        run: |
+          echo "TELEGRAM_BOT_TOKEN=${{ secrets.TELEGRAM_BOT_TOKEN }}" > .env
+          echo "TELEGRAM_CHAT_ID=${{ secrets.TELEGRAM_CHAT_ID }}" >> .env
+
+      - name: Check all sources
+        run: python job_monitor.py
+
+      - name: Commit state
+        run: |
+          git config user.name "radar-bot"
+          git config user.email "actions@github.com"
+          git add seen.json stats.json
+          git diff --cached --quiet || (git commit -qm "state: $(date -u +%FT%TZ)" && git push)
