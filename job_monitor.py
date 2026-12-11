@@ -78,7 +78,7 @@ SOURCE_ICONS = {
     "Python.org": "🐍",
 }
 
-TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
+TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs", "dev_jobs_remote"]
 
 log = logging.getLogger("monitor")
 
