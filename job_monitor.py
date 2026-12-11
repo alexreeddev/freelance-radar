@@ -836,20 +836,19 @@ def main() -> int:
         datefmt="%H:%M:%S",
     )
 
-    if not args.loop:
-        try:
-            check_once(args.all)
-        except requests.RequestException as exc:
-            log.error("network error: %s", exc)
-            return 1
-        return 0
-
     if args.no_check:
         log.info("command mode: notifications come from GitHub Actions, "
                  "I only answer bot commands")
         while True:
             poll_commands()
             time.sleep(5)
+
+    if not args.loop:
+        try:
+            check_once(args.all)
+        except requests.RequestException as exc:
+            log.error("network error: %s", exc)
+            return 1
         return 0
 
     log.info("monitoring started (interval: %ss)", args.loop)
