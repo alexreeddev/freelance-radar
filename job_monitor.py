@@ -77,7 +77,8 @@ KEYWORD_RES = [re.compile(p, re.I) for p in KEYWORDS]
 # counts when it reads like an order: a contract/freelance marker present
 # and no full-time corporate title.
 GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit",
-               "TG LaborX", "TG Web3hiring", "TG Codenjobs", "Superteam Earn"}
+               "TG LaborX", "TG Web3hiring", "TG Codenjobs", "Superteam Earn",
+               "Stacker News"}
 CONTRACT_RES = [re.compile(p, re.I) for p in
                 (r"contract", r"freelance", r"part[- ]?time", r"\bgig\b",
                  r"one[- ]?time", r"bounty", r"\bfix(?:ed)?[- ]price\b", r"\$")]
@@ -99,7 +100,7 @@ SOURCE_ICONS = {
     "LaborX": "💼", "Gibwork": "⛓️", "HN Hiring": "🟠", "Remotive": "🏠",
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
     "TG LaborX": "📣", "TG Web3hiring": "📣", "TG Codenjobs": "📣",
-    "Python.org": "🐍", "Superteam Earn": "🎯",
+    "Python.org": "🐍", "Superteam Earn": "🎯", "Stacker News": "⚡",
 }
 
 TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
@@ -180,6 +181,48 @@ def fetch_superteam() -> list[Job]:
             budget=f"${it.get('rewardAmount', '?')} {it.get('token', '')}".strip(),
             snippet=(f"Sponsor {sponsor}. {subs} submissions. "
                      f"Deadline {deadline}."),
+        ))
+    return jobs
+
+
+def fetch_stackernews() -> list[Job]:
+    """Stacker News bounties (paid in sats). The API is unreachable from
+    the user's IP, so this source only feeds the GitHub Actions runs and
+    degrades to silence locally. Only bounties posted in the last 6 hours
+    are returned, so the first server-side run does not replay history."""
+    try:
+        query = {"query": '{ items(sort: "recent", limit: 30) '
+                          '{ items { id title bounty createdAt url } } }'}
+        r = requests.post("https://api.stacker.news/api/graphql",
+                          json=query, headers=HEADERS, timeout=25)
+        r.raise_for_status()
+    except Exception as e:
+        log.warning("stacker news unreachable: %s", str(e)[:80])
+        return []
+    from datetime import datetime, timedelta, timezone
+    horizon = datetime.now(timezone.utc) - timedelta(hours=6)
+    jobs = []
+    for p in r.json().get("data", {}).get("items", {}).get("items", []):
+        bounty = p.get("bounty") or 0
+        if not bounty:
+            continue
+        created_raw = p.get("createdAt")
+        try:
+            created = (datetime.fromtimestamp(int(created_raw), tz=timezone.utc)
+                       if str(created_raw).isdigit()
+                       else datetime.fromisoformat(str(created_raw).replace("Z", "+00:00")))
+        except (ValueError, TypeError):
+            continue
+        if created < horizon:
+            continue
+        jobs.append(Job(
+            source="Stacker News",
+            key=f"sn:{p.get('id')}",
+            title=p.get("title") or "",
+            url=p.get("url") or f"https://stacker.news/items/{p.get('id')}",
+            date=created.strftime("%d.%m %H:%M"),
+            budget=f"{bounty} sats",
+            snippet="Bitcoin/Lightning community bounty. Free to enter.",
         ))
     return jobs
 
@@ -869,7 +912,8 @@ def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
             + fetch_jobicy() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram() + fetch_superteam())
+            + fetch_gibwork() + fetch_telegram() + fetch_superteam()
+            + fetch_stackernews())
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
