@@ -838,6 +838,14 @@ def fetch_pythonorg() -> list[Job]:
     return jobs
 
 
+TG_PROMO_RES = [re.compile(p, re.I) for p in
+                (r"sell this", r"how to (offer|deliver|build|sell)",
+                 r"you could (offer|build|sell)", r"copy this idea",
+                 r"a real service selling", r"\bразбор\b", r"вдохновени[ея]",
+                 r"idea for your (gig|service)", r"как продавать",
+                 r"как упаковыва(ть|ют)", r"пример услуг[ии]")]
+
+
 def fetch_telegram() -> list[Job]:
     """Public Telegram channel previews (t.me/s/<name>) — SSR HTML."""
     jobs: list[Job] = []
@@ -857,6 +865,8 @@ def fetch_telegram() -> list[Job]:
                 text = text_el.get_text(" ", strip=True)
                 if len(text) < 40:                            # skip noise
                     continue
+                if any(p.search(text) for p in TG_PROMO_RES):
+                    continue                                   # promo/idea posts
                 jobs.append(Job(
                     source=f"TG {chan.capitalize()}",
                     key=f"tg:{post_id}",
