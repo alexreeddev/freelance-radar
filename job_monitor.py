@@ -76,7 +76,7 @@ KEYWORD_RES = [re.compile(p, re.I) for p in KEYWORDS]
 # that merely mention python/database/automation, so a board listing only
 # counts when it reads like an order: a contract/freelance marker present
 # and no full-time corporate title.
-GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit",
+GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit", "V2EX 外包",
                "TG LaborX", "TG Web3hiring", "TG Codenjobs", "Superteam Earn",
                "Stacker News"}
 CONTRACT_RES = [re.compile(p, re.I) for p in
@@ -100,7 +100,7 @@ SOURCE_ICONS = {
     "LaborX": "💼", "Gibwork": "⛓️", "HN Hiring": "🟠", "Remotive": "🏠",
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
     "TG LaborX": "📣", "TG Web3hiring": "📣", "TG Codenjobs": "📣",
-    "Python.org": "🐍", "Superteam Earn": "🎯", "Stacker News": "⚡",
+    "Python.org": "🐍", "Superteam Earn": "🎯", "Stacker News": "⚡", "V2EX 外包": "🇨🇳",
 }
 
 TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
@@ -225,6 +225,43 @@ def fetch_stackernews() -> list[Job]:
             snippet="Bitcoin/Lightning community bounty. Free to enter.",
         ))
     return jobs
+
+
+def fetch_v2ex() -> list[Job]:
+    """V2EX /go/outsourcing: China's live outsourcing board (SSR, no login).
+    Only [需求找人] (client-side) posts; freelancer ads ([个人接单]) skipped."""
+    try:
+        resp = requests.get("https://www.v2ex.com/go/outsourcing",
+                            headers={**HEADERS, "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"},
+                            timeout=30)
+        resp.raise_for_status()
+    except Exception as e:
+        log.warning("v2ex unreachable: %s", str(e)[:80])
+        return []
+    soup = BeautifulSoup(resp.text, "html.parser")
+    key = re.compile(r"爬虫|采集|机器人|自动化|脚本|数据|telegram|电报|bot|"
+                     r"python|javas|node|网站|小程序|api|接口|监控", re.I)
+    jobs = []
+    for a in soup.select("a[href*='/t/']"):
+        title = a.get_text(" ", strip=True)
+        href = a.get("href", "")
+        if len(title) < 12 or "/go/outsourcing/t/" not in href:
+            continue
+        if not title.startswith("[需求找人]") and "外包" not in title[:6]:
+            continue
+        if not key.search(title):
+            continue
+        tid = re.search(r"/t/(\d+)", href)
+        jobs.append(Job(
+            source="V2EX 外包",
+            key=f"v2ex:{tid.group(1) if tid else href[-12:]}",
+            title=title[:120],
+            url="https://www.v2ex.com" + href.split("#")[0],
+            date="",
+            budget="",
+            snippet="China outsourcing board. Budgets often stated inside.",
+        ))
+    return jobs[:8]
 
 
 def fetch_laborx() -> list[Job]:
@@ -936,7 +973,7 @@ def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
             + fetch_jobicy() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram() + fetch_superteam()
+            + fetch_gibwork() + fetch_telegram() + fetch_superteam() + fetch_v2ex()
             + fetch_stackernews())
     known = load_state()
 
