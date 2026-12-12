@@ -430,8 +430,12 @@ def fetch_hn_hiring() -> list[Job]:
             # Co-founder hunts and equity-only posts are not paid gigs; the
             # same for one-person service ads (their pitch, not a hire).
             if re.search(r"co-?founder|\bcto\b|chief technical officer|"
-                         r"equity[- ]only|\| equity\b|100% equity",
+                         r"equity[- ]only|\| equity\b|100% equity|"
+                         r"commission[- ]only",
                          text[:400], re.I):
+                continue
+            # Full-time postings are not freelance orders.
+            if re.search(r"full[- ]time", text[:400], re.I):
                 continue
             if re.search(r"one-person\b|\bmy (small )?(practice|agency|"
                          r"shop|studio)\b|practice: i\b|"
@@ -447,6 +451,15 @@ def fetch_hn_hiring() -> list[Job]:
             if re.search(r"^i?\s*(applied\b|looking forward|would love to"
                          r" connect|i (just )?applied|sent (you )?(an )?email)",
                          text[:150], re.I):
+                continue
+            # Applicant replies to hiring posts and freelancer ads in
+            # reply threads: never a job offer.
+            if re.search(r"\bi (have |had )?applied\b|seeking work\b|"
+                         r"\bfor hire\b|\bfor-hire\b",
+                         text[:150], re.I):
+                continue
+            if re.match(r"(hi|hello)\b.{0,60}\bi\b (read|saw|found|came)",
+                        text[:120], re.I | re.S):
                 continue
             first_line = text.split(" | ")[0][:90]
             if len(first_line.strip()) < 8:
