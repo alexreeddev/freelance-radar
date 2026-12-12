@@ -78,7 +78,7 @@ KEYWORD_RES = [re.compile(p, re.I) for p in KEYWORDS]
 # and no full-time corporate title.
 GIG_SOURCES = {"LaborX", "Gibwork", "HN Hiring", "Reddit", "V2EX 外包",
                "TG LaborX", "TG Web3hiring", "TG Codenjobs", "Superteam Earn",
-               "Stacker News"}
+               "Stacker News", "FL.ru", "FreelanceRU"}
 CONTRACT_RES = [re.compile(p, re.I) for p in
                 (r"contract", r"freelance", r"part[- ]?time", r"\bgig\b",
                  r"one[- ]?time", r"bounty", r"\bfix(?:ed)?[- ]price\b", r"\$")]
@@ -101,6 +101,7 @@ SOURCE_ICONS = {
     "WWR": "🌍", "RemoteOK": "🚀", "Jobicy": "🧭", "Himalayas": "🏔️",
     "TG LaborX": "📣", "TG Web3hiring": "📣", "TG Codenjobs": "📣",
     "Python.org": "🐍", "Superteam Earn": "🎯", "Stacker News": "⚡", "V2EX 外包": "🇨🇳",
+    "FL.ru": "🇷🇺", "FreelanceRU": "🇷🇺",
 }
 
 TELEGRAM_CHANNELS = ["laborx", "web3hiring", "codenjobs"]
@@ -969,12 +970,70 @@ def save_state(keys: set[str]) -> None:
     STATE_PATH.write_text(json.dumps(sorted(keys)))
 
 
+def fetch_flru() -> list[Job]:
+    """FL.ru public project feed — the busiest RU freelance board; dev
+    orders appear hourly. Feed vacancies (marked) are skipped."""
+    try:
+        r = requests.get("https://www.fl.ru/projects/", headers=HEADERS,
+                         timeout=20)
+        r.raise_for_status()
+    except Exception:
+        return []
+    soup = BeautifulSoup(r.text, "html.parser")
+    out: list[Job] = []
+    for box in soup.select(".b-post")[:40]:
+        a = box.select_one('a[href*="/projects/"]')
+        if not a:
+            continue
+        title = a.get_text(" ", strip=True)
+        if not title or "Вакансия" in box.get_text(" ", strip=True):
+            continue
+        href = a.get("href", "")
+        m = re.search(r"/projects/(\d+)", href)
+        if not m:
+            continue
+        price = box.select_one(".b-post__price")
+        snippet = box.select_one(".b-post__txt")
+        out.append(Job("FL.ru", f"flru:{m.group(1)}", title,
+                       "https://www.fl.ru" + href, "",
+                       price.get_text(" ", strip=True) if price else "",
+                       snippet.get_text(" ", strip=True) if snippet else ""))
+    return out
+
+
+def fetch_freelance_ru() -> list[Job]:
+    """freelance.ru project search: second RU board, task-cards."""
+    try:
+        r = requests.get("https://freelance.ru/project/search",
+                         headers=HEADERS, timeout=20)
+        r.raise_for_status()
+    except Exception:
+        return []
+    soup = BeautifulSoup(r.text, "html.parser")
+    out: list[Job] = []
+    for card in soup.select(".task-card")[:30]:
+        a = card.select_one(".task-card__title-link")
+        if not a:
+            continue
+        title = a.get_text(" ", strip=True)
+        href = a.get("href", "")
+        if href.startswith("/"):
+            href = "https://freelance.ru" + href
+        desc = card.select_one(".task-card__desc")
+        text = card.get_text(" ", strip=True)
+        m = re.search(r"[\d\s.,]{3,12}(?:₽|руб\.?)", text)
+        out.append(Job("FreelanceRU", "fru:" + href, title, href, "",
+                       re.sub(r"\s+", " ", m.group(0)) if m else "",
+                       desc.get_text(" ", strip=True) if desc else ""))
+    return out
+
+
 def check_once(notify_all: bool) -> int:
     jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
             + fetch_weworkremotely() + fetch_remoteok()
             + fetch_jobicy() + fetch_hn_hiring()
             + fetch_gibwork() + fetch_telegram() + fetch_superteam() + fetch_v2ex()
-            + fetch_stackernews())
+            + fetch_stackernews() + fetch_flru() + fetch_freelance_ru())
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
