@@ -427,6 +427,17 @@ def fetch_hn_hiring() -> list[Job]:
                          r"wrong thread|please delete|\bdelete this\b",
                          text[:300], re.I):
                 continue
+            # Co-founder hunts and equity-only posts are not paid gigs; the
+            # same for one-person service ads (their pitch, not a hire).
+            if re.search(r"co-?founder|\bcto\b|chief technical officer|"
+                         r"equity[- ]only|\| equity\b|100% equity",
+                         text[:400], re.I):
+                continue
+            if re.search(r"one-person\b|\bmy (small )?(practice|agency|"
+                         r"shop|studio)\b|practice: i\b|"
+                         r"\bi (reconcile|audit|review|manage) your\b",
+                         text[:300], re.I):
+                continue
             # self-intros ("Hi, I'm a ... developer") are freelancers,
             # not employers; same for applicant chatter
             if re.match(r"(hi|hello)\b.{0,40}\b(i'm|i am)\b"
