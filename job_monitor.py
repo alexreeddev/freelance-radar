@@ -1039,11 +1039,23 @@ def fetch_freelance_ru() -> list[Job]:
 
 
 def check_once(notify_all: bool) -> int:
-    jobs = (fetch_laborx() + fetch_reddit() + fetch_remotive()
-            + fetch_weworkremotely() + fetch_remoteok()
-            + fetch_jobicy() + fetch_hn_hiring()
-            + fetch_gibwork() + fetch_telegram() + fetch_superteam() + fetch_v2ex()
-            + fetch_stackernews() + fetch_flru() + fetch_freelance_ru())
+    fetchers = (fetch_laborx, fetch_reddit, fetch_remotive,
+                fetch_weworkremotely, fetch_remoteok,
+                fetch_jobicy, fetch_hn_hiring,
+                fetch_gibwork, fetch_telegram, fetch_superteam, fetch_v2ex,
+                fetch_stackernews, fetch_flru, fetch_freelance_ru)
+    jobs = []
+    for src in fetchers:
+        for attempt in (1, 2, 3):
+            try:
+                jobs.extend(src())
+                break
+            except Exception as exc:
+                if attempt == 3:
+                    log.error("source %s failed after 3 tries: %s",
+                              src.__name__, exc)
+                else:
+                    time.sleep(5 * attempt)
     known = load_state()
 
     fresh = [j for j in jobs if j.key not in known]
