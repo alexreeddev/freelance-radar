@@ -266,8 +266,17 @@ def fetch_v2ex() -> list[Job]:
 
 
 def fetch_laborx() -> list[Job]:
-    """Parse the server-rendered listing at laborx.com/jobs."""
-    resp = requests.get(LABORX_URL, headers=HEADERS, timeout=30)
+    """Parse the server-rendered listing at laborx.com/jobs.
+
+    The marketplace was shut down around 2027-01-01 (fde-marketplace
+    returns 404, the root shows a "LaborX AI" waitlist). Keep the parser
+    in case jobs come back after the relaunch.
+    """
+    resp = requests.get(LABORX_URL, headers=HEADERS, timeout=30,
+                        allow_redirects=True)
+    if resp.status_code == 404 or "Join the waitlist" in resp.text[:20000]:
+        log.warning("laborx: marketplace is gone, skipping source")
+        return []
     resp.raise_for_status()
     soup = BeautifulSoup(resp.text, "html.parser")
 
